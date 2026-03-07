@@ -1,0 +1,22 @@
+TechNova Solutions Pvt. Ltd. – Security Incident Reporting & Response Policy
+
+1. What Is a Security Incident?
+- Suspected data breach
+- Malware infection
+- Unauthorized access to systems or accounts
+- Loss or theft of devices containing company data
+
+2. Reporting Timeline
+- Security incidents must be reported within 24 hours of discovery.
+- High-severity incidents (e.g., suspected data leak) should be reported immediately.
+
+3. Reporting Channels
+- Primary: Security Incident channel on the internal ticketing system.
+- Secondary: Email to security@technova.example with “INCIDENT” in the subject.
+
+4. Do Not
+- Do not delete suspicious emails without first reporting them.
+- Do not attempt to investigate or fix major incidents on your own if you are not part of the security team.
+
+5. Response
+- The security team will assess severity, contain impact, and coordinate communication with stakeholders.

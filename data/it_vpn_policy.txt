@@ -1,0 +1,21 @@
+TechNova Solutions Pvt. Ltd. – VPN & Remote Access Policy
+
+1. Purpose
+- This policy defines how employees securely connect to TechNova internal systems from outside the office network.
+
+2. VPN Usage
+- All remote access to internal systems must go through the official company VPN.
+- Only IT-approved VPN clients and configurations may be used.
+- Split tunneling may be disabled for security-sensitive roles.
+
+3. Eligibility
+- Full-time employees and approved contractors may receive VPN access.
+- VPN access must be requested via the IT ticketing system and approved by the reporting manager.
+
+4. Session Security
+- Idle sessions should auto-disconnect after 30 minutes of inactivity where technically feasible.
+- Users must log out of VPN after completing work.
+
+5. Prohibited Activities
+- Connecting to VPN from rooted/jailbroken devices is not allowed.
+- Sharing VPN credentials with any other person is strictly prohibited.

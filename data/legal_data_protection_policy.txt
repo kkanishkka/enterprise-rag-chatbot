@@ -1,0 +1,20 @@
+TechNova Solutions Pvt. Ltd. – Data Protection & Privacy Policy
+
+1. Scope
+- Applies to all personal data processed by TechNova in relation to employees, customers, and end users.
+
+2. Data Minimization
+- Collect only the data that is required for a specific business purpose.
+- Avoid collecting sensitive personal data unless absolutely necessary.
+
+3. Storage & Access
+- Personal data must be stored in secure systems with access control.
+- Only employees with a legitimate business need may access personal data.
+
+4. Data Sharing
+- Data may only be shared with approved vendors under a written agreement.
+- Cross-border data transfers must comply with applicable privacy regulations.
+
+5. Retention
+- Personal data should be retained only as long as required by law or business needs.
+- Data must be securely deleted after the retention period.

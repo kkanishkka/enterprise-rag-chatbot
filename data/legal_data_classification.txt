@@ -1,0 +1,16 @@
+TechNova Solutions Pvt. Ltd. – Data Classification Policy
+
+1. Classification Levels
+- Public: Information that can be freely disclosed.
+- Internal: Information meant for internal use only.
+- Confidential: Sensitive business information with limited access.
+- Restricted: Highly sensitive information with strict access control.
+
+2. Handling Requirements
+- Public: No special restrictions.
+- Internal: Share only within the organization.
+- Confidential: Store in approved encrypted systems, share on a need-to-know basis.
+- Restricted: Strongest controls; access logged and periodically reviewed.
+
+3. Labelling
+- Documents should be labelled with the appropriate classification level where feasible.

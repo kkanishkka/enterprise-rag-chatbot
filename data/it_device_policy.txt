@@ -1,0 +1,17 @@
+TechNova Solutions Pvt. Ltd. – Device & Asset Policy
+
+1. Company Devices
+- Laptops and other IT equipment issued are for business use.
+- Installation of unlicensed or pirated software is prohibited.
+- Only IT-approved software may be installed on company laptops.
+
+2. Personal Devices (BYOD)
+- Personal devices may be used for email and chat only if approved by IT.
+- Access from personal devices may require mobile device management (MDM) enrollment.
+
+3. Physical Security
+- Devices must not be left unattended in public places.
+- Loss or theft of devices must be reported to IT and Security within 24 hours.
+
+4. Return of Assets
+- All company assets must be returned on the last working day or as per HR instructions.

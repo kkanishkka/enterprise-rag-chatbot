@@ -1,121 +1,129 @@
 """
-HuggingFace vision model wrapper for image understanding
+Local BLIP-based vision processor for image captioning.
+No Hugging Face inference endpoint needed.
+Handles import errors gracefully to avoid breaking text-only queries.
 """
-import requests
-import json
 import base64
+import io
 from typing import Optional
-import time
+
+from PIL import Image
 
 from .config import Config
+from transformers import BlipProcessor, BlipForConditionalGeneration
 
 
 class VisionProcessor:
-    """HuggingFace Inference API vision model wrapper"""
-    
+    """Local BLIP image captioning wrapper with lazy loading"""
+
     def __init__(self, model_name: Optional[str] = None):
         self.model_name = model_name or Config.HF_VISION_MODEL
-        self.api_url = f"https://api-inference.huggingface.co/models/{self.model_name}"
-        self.headers = Config.get_hf_headers()
-        self.max_retries = 3
-        self.retry_delay = 2
-    
-    def _make_request(self, image_base64: str) -> Optional[str]:
-        """Make API request with retry logic"""
-        payload = {"inputs": image_base64}
-        
-        for attempt in range(self.max_retries):
-            try:
-                response = requests.post(
-                    self.api_url,
-                    headers=self.headers,
-                    json=payload,
-                    timeout=30
-                )
-                
-                if response.status_code == 200:
-                    result = response.json()
-                    
-                    # Handle different response formats
-                    if isinstance(result, list) and len(result) > 0:
-                        if isinstance(result[0], dict):
-                            if 'generated_text' in result[0]:
-                                return result[0]['generated_text']
-                            elif 'caption' in result[0]:
-                                return result[0]['caption']
-                        elif isinstance(result[0], str):
-                            return result[0]
-                    
-                    # Fallback: try to extract string from result
-                    if isinstance(result, str):
-                        return result
-                    
-                    print(f"Unexpected vision API response format: {result}")
-                    return None
-                
-                elif response.status_code == 429:
-                    print(f"Rate limited, retrying in {self.retry_delay} seconds...")
-                    time.sleep(self.retry_delay)
-                    continue
-                
-                elif response.status_code == 503:
-                    print(f"Model loading, retrying in {self.retry_delay} seconds...")
-                    time.sleep(self.retry_delay)
-                    continue
-                
-                else:
-                    print(f"Vision API request failed with status {response.status_code}: {response.text}")
-                    return None
-                    
-            except requests.exceptions.RequestException as e:
-                print(f"Vision API request error: {e}")
-                if attempt < self.max_retries - 1:
-                    time.sleep(self.retry_delay)
-                else:
-                    return None
-        
-        return None
-    
+        self.processor = None
+        self.model = None
+        self._initialized = False
+        self._init_error = None
+
+        # Try to initialize, but don't crash if it fails
+        try:
+            self._initialize()
+        except Exception as e:
+            self._init_error = str(e)
+            print(f"[VisionProcessor] Warning: Failed to initialize vision model: {e}")
+            print("[VisionProcessor] Image queries will fall back to text-only mode.")
+
+    def _initialize(self):
+        """Lazy initialization of BLIP model - called on first use"""
+        if self._initialized:
+            return
+
+        try:
+            
+            self.processor = BlipProcessor.from_pretrained(self.model_name)
+            self.model = BlipForConditionalGeneration.from_pretrained(self.model_name)
+            self._initialized = True
+            print(f"[VisionProcessor] Successfully loaded model: {self.model_name}")
+        except Exception as e:
+            raise RuntimeError(f"Failed to load BLIP model: {e}")
+
+    def _decode_image_base64(self, image_base64: str) -> Optional[Image.Image]:
+        """
+        Decode base64 image string into PIL image.
+        Supports both plain base64 and data URLs.
+        """
+        try:
+            if not image_base64:
+                return None
+
+            if "," in image_base64 and image_base64.strip().startswith("data:"):
+                image_base64 = image_base64.split(",", 1)[1]
+
+            image_bytes = base64.b64decode(image_base64)
+            image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+            return image
+        except Exception as e:
+            print(f"[Vision] Failed to decode image: {e}")
+            return None
+
     def generate_caption(self, image_base64: str) -> str:
         """Generate caption/description for an image"""
+        # Check if initialization failed
+        if not self._initialized and self._init_error:
+            return "Unable to generate image description - vision model not available"
+
+        # Try to initialize if not already done
+        if not self._initialized:
+            try:
+                self._initialize()
+            except Exception as e:
+                print(f"[Vision] Lazy initialization failed: {e}")
+                return "Unable to generate image description"
+
         if not image_base64:
             return "No image provided"
-        
-        caption = self._make_request(image_base64)
-        
-        if caption:
-            # Clean up the caption
-            caption = caption.strip()
-            # Remove common prefixes
-            if caption.lower().startswith('a picture of '):
-                caption = caption[12:]
-            elif caption.lower().startswith('an image of '):
-                caption = caption[12:]
-            elif caption.lower().startswith('the image shows '):
-                caption = caption[15:]
-            
-            return caption
-        else:
+
+        image = self._decode_image_base64(image_base64)
+        if image is None:
             return "Unable to generate image description"
-    
+
+        try:
+            import torch
+            inputs = self.processor(images=image, return_tensors="pt")
+            with torch.no_grad():
+                output = self.model.generate(**inputs, max_new_tokens=50)
+
+            caption = self.processor.decode(output[0], skip_special_tokens=True).strip()
+            lower = caption.lower()
+            if lower.startswith("a picture of "):
+                caption = caption[13:]
+            elif lower.startswith("an image of "):
+                caption = caption[12:]
+            elif lower.startswith("the image shows "):
+                caption = caption[16:]
+            elif lower.startswith("this image shows "):
+                caption = caption[17:]
+
+            return caption.strip() if caption else "Unable to generate image description"
+
+        except Exception as e:
+            print(f"[Vision] Caption generation failed: {e}")
+            return "Unable to generate image description"
+
     def analyze_image(self, image_base64: str, question: str = "") -> str:
         """Analyze an image with optional question"""
         if not image_base64:
             return "No image provided"
-        
-        # For now, we'll use the caption generation
-        # In a more advanced implementation, you could use VQA models
+
         caption = self.generate_caption(image_base64)
-        
+
         if question:
-            return f"Image description: {caption}\nRegarding your question: {question}"
-        else:
-            return caption
-    
+            return f"Image description: {caption}\nUser question: {question}"
+        return caption
+
     def test_connection(self) -> bool:
-        """Test if the vision API is working with a simple test image"""
-        # Create a simple 1x1 pixel PNG image for testing
-        test_image_base64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=="
-        
-        caption = self.generate_caption(test_image_base64)
-        return caption is not None and len(caption) > 0
+        """Basic health check"""
+        if not self._initialized and self._init_error is None:
+            try:
+                self._initialize()
+            except:
+                pass
+        return self._initialized and self.processor is not None and self.model is not None

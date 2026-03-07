@@ -1,0 +1,22 @@
+TechNova Solutions Pvt. Ltd. – Release & Deployment SOP
+
+1. Environments
+- Development
+- Staging
+- Production
+
+2. Pre-Release Checklist
+- All tests passing in CI pipeline
+- Security checks (linting, vulnerability scan) completed
+- Release notes prepared and reviewed
+
+3. Deployment
+- Staging deployment must be validated by QA or product owners.
+- Production deployment should preferably be done during low-traffic windows.
+
+4. Rollback
+- Each release must have a clear rollback plan.
+- In case of critical issues, rollback decision can be taken by engineering lead or incident commander.
+
+5. Communication
+- Planned releases to be announced on the internal channel with schedule and impact.

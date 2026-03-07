@@ -36,7 +36,7 @@ def validate_config():
             )
         if not groq_key:
             st.info(
-                "ℹ️ GROQ_API_KEY not set. Cloud (Groq) backend will be unavailable; "
+                "ℹ️ GROQ_API_KEY not set. Cloud (Groq) assist will be unavailable; "
                 "you can still use local Ollama."
             )
 
@@ -50,24 +50,27 @@ def render_sidebar():
         st.title("🤖 System Settings")
 
         # LLM Backend Selector
-        st.subheader("LLM Backend")
+        st.subheader("LLM Backend / Assist Mode")
         backend_choice = st.radio(
-            "Choose LLM backend:",
+            "Choose mode:",
             [
-                "Local (Ollama – default, cheaper)",
-                "Cloud (Groq with Ollama fallback)",
+                "Ollama (default) + Groq assist (recommended)",
+                "Ollama only (fully offline)",
             ],
             index=0,
-            help="Local uses only Ollama (no network). Cloud tries Groq first, then falls back to Ollama.",
+            help=(
+                "Recommended: Ollama answers by default. Groq is used only when retrieval is weak or Ollama fails. "
+                "Offline: uses only Ollama."
+            ),
         )
 
-        # Set the use_groq flag based on selection
-        st.session_state.use_groq = backend_choice.startswith("Cloud")
+        # In your pipeline, use_groq flag is mainly used for HyDE generation.
+        st.session_state.use_groq = backend_choice.startswith("Ollama (default) + Groq")
 
         if st.session_state.use_groq:
-            st.info("🌐 Using Groq + Ollama fallback")
+            st.info("🏠 Ollama default + 🌐 Groq assist (adaptive)")
         else:
-            st.info("🏠 Using Ollama only")
+            st.info("🏠 Ollama only")
 
         st.divider()
 
@@ -151,32 +154,35 @@ def render_chat_interface():
         return
 
     # Display chat messages
-    for message in st.session_state.messages:
-        with st.chat_message(message["role"]):
-            st.markdown(message["content"])
+    for msg in st.session_state.messages:
+        with st.chat_message(msg["role"]):
+            st.markdown(msg["content"])
 
             # Show sources for assistant messages
-            if message["role"] == "assistant" and message.get("sources"):
+            # ✅ Updated: sources are NOW strings like filenames/doc labels
+            if msg["role"] == "assistant" and msg.get("sources"):
                 with st.expander("📚 Sources"):
-                    for i, source in enumerate(message["sources"], 1):
-                        st.markdown(
-                            f"**Source {i}:** {source['metadata'].get('source', 'Unknown')}"
-                        )
-                        st.markdown(
-                            f"**Similarity:** {source.get('similarity_score', 0):.2f}"
-                        )
-                        st.markdown(f"**Preview:** {source.get('text', '')[:200]}...")
-                        st.divider()
+                    for i, source in enumerate(msg["sources"], 1):
+                        st.markdown(f"**Source {i}:** {source}")
 
-                # Show which LLM was used
-                if message.get("used_llm"):
-                    llm_info = message["used_llm"]
-                    if llm_info == "groq":
-                        st.caption("🌐 Answered using Groq")
-                    elif llm_info == "ollama":
-                        st.caption("🏠 Answered using Ollama")
-                    else:
-                        st.caption("❓ Answer generation failed")
+            # Show which LLM was used + router decision + latency (optional)
+            if msg["role"] == "assistant":
+                used_llm = msg.get("used_llm", "")
+                router_reason = msg.get("router_reason", "")
+                latency = msg.get("latency", None)
+
+                if used_llm == "groq":
+                    st.caption("🌐 Answer generated using Groq")
+                elif used_llm == "ollama":
+                    st.caption("🏠 Answer generated using Ollama")
+                elif used_llm:
+                    st.caption("❓ Answer generation failed")
+
+                if router_reason:
+                    st.caption(f"🧠 Router decision: {router_reason}")
+
+                if latency is not None:
+                    st.caption(f"⏱ Response time: {latency}s")
 
     # Chat input + image upload
     with st.container():
@@ -218,7 +224,6 @@ def process_user_question(question: str, uploaded_image: Optional[Any] = None):
     # Prepare image as base64 (if provided)
     image_base64 = None
     if uploaded_image:
-        # Use getvalue() so we can both display and encode reliably
         image_bytes = uploaded_image.getvalue()
         image_base64 = base64.b64encode(image_bytes).decode("utf-8")
 
@@ -229,9 +234,13 @@ def process_user_question(question: str, uploaded_image: Optional[Any] = None):
 
         # Get response from RAG pipeline
         use_groq = st.session_state.get("use_groq", False)
+
+        start = time.time()
         try:
             result = st.session_state.rag_pipeline.process_question(
-                question, image_base64, use_groq
+                question=question,
+                image_base64=image_base64,
+                use_groq=use_groq,
             )
         except Exception as e:
             message_placeholder.error(
@@ -243,29 +252,35 @@ def process_user_question(question: str, uploaded_image: Optional[Any] = None):
                 "content": "Sorry, I encountered an error while generating a response.",
                 "sources": [],
                 "used_llm": "none",
+                "router_reason": "",
+                "latency": None,
             }
             st.session_state.messages.append(assistant_message)
             return
 
+        latency = round(time.time() - start, 2)
+
         # Extract fields
-        answer = result.get("answer")
-        sources = result.get("sources", [])
+        answer = (result.get("answer") or "").strip()
+        sources = result.get("sources", []) or []
         used_llm = result.get("used_llm", "none")
+        router_reason = result.get("router_reason", "")
 
         if answer:
             message_placeholder.markdown(answer)
         else:
-            message_placeholder.error(
-                "Sorry, I encountered an error while generating a response."
-            )
+            message_placeholder.error("Sorry, I encountered an error while generating a response.")
+
+        st.caption(f"⏱ Response time: {latency}s")
 
         # Add assistant message to session state
         assistant_message = {
             "role": "assistant",
-            "content": answer
-            or "Sorry, I encountered an error while generating a response.",
+            "content": answer or "Sorry, I encountered an error while generating a response.",
             "sources": sources,
             "used_llm": used_llm,
+            "router_reason": router_reason,
+            "latency": latency,
         }
         st.session_state.messages.append(assistant_message)
 

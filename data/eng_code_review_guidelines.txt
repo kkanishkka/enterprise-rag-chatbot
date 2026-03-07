@@ -1,0 +1,25 @@
+TechNova Solutions Pvt. Ltd. – Code Review Guidelines
+
+1. When Is Code Review Required?
+- All non-trivial changes must go through code review.
+- Hotfixes to production should be reviewed post-deployment if pre-review is not possible.
+
+2. Branching
+- Feature branches must be created from the develop or main branch as per project standards.
+- Branch names should be meaningful, e.g., feature/add-mfa-support.
+
+3. Review Focus Areas
+- Correctness and business logic
+- Security (validation, authentication, authorization)
+- Performance and scalability
+- Readability and maintainability
+
+4. Reviewer Responsibilities
+- Provide constructive feedback.
+- Avoid blocking minor style-only issues when deadlines are strict.
+- Approve only when tests pass and the change is clearly understood.
+
+5. Author Responsibilities
+- Write meaningful commit messages.
+- Add or update tests for new features or bug fixes.
+- Respond to review comments promptly.

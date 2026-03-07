@@ -1,0 +1,21 @@
+TechNova Solutions Pvt. Ltd. – API Usage & Design Guidelines
+
+1. API Principles
+- Follow RESTful principles where possible.
+- Use clear, consistent naming conventions for endpoints.
+
+2. Versioning
+- Public APIs must be versioned, e.g., /api/v1/.
+- Breaking changes require a new major version.
+
+3. Authentication & Authorization
+- All sensitive endpoints must require authentication (e.g., JWT, OAuth2).
+- Role-based access control (RBAC) should be implemented for admin or privileged operations.
+
+4. Rate Limiting
+- External-facing APIs must implement rate limiting to protect against abuse.
+- Default reasonable limits (e.g., 100 requests/minute per client) should be documented.
+
+5. Error Handling
+- Use standardized error formats with clear error codes and messages.
+- Avoid exposing sensitive internal details in error responses.

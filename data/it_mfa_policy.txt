@@ -1,0 +1,23 @@
+TechNova Solutions Pvt. Ltd. – Multi-Factor Authentication (MFA) Policy
+
+1. Scope
+- This policy applies to all employees, contractors, and third parties accessing TechNova systems.
+
+2. Systems Requiring MFA
+- Corporate email accounts
+- VPN connections
+- Source code repositories with production access
+- Admin dashboards and monitoring tools
+
+3. Allowed MFA Methods
+- Time-based One Time Password (TOTP) via authenticator apps
+- Hardware security keys where provided
+- SMS-based OTP is allowed only as a backup method and discouraged as primary MFA.
+
+4. Responsibilities
+- Users must not share OTPs or device unlock codes with anyone.
+- Lost or compromised devices used for MFA must be reported to IT within 24 hours.
+
+5. Enforcement
+- Accounts without MFA configured may be temporarily disabled until compliance.
+- Repeated non-compliance may lead to disciplinary action.

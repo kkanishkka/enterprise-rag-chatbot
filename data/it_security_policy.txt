@@ -1,0 +1,25 @@
+TechNova Solutions Pvt. Ltd. – IT Security Policy
+
+1. Account Security
+- Every employee must have a unique user ID.
+- Default passwords must be changed on first login.
+- Passwords must meet minimum complexity: at least 10 characters with a mix of upper-case, lower-case, numbers, and symbols.
+
+2. Multi-Factor Authentication (MFA)
+- MFA is mandatory for:
+  - VPN access
+  - Email accounts
+  - Access to production systems
+- MFA methods may include authenticator apps or hardware tokens.
+
+3. Network Access
+- Only company-approved VPN clients may be used for remote access.
+- Public Wi-Fi should be avoided for accessing internal systems. If unavoidable, VPN is mandatory.
+
+4. Data Storage
+- Sensitive data must be stored only on encrypted company drives or approved cloud storage.
+- Storing client data on personal devices or external USB drives is prohibited.
+
+5. Security Updates
+- Operating system and antivirus updates must be installed promptly.
+- Employees must not disable security tools like antivirus, endpoint protection, or firewalls.

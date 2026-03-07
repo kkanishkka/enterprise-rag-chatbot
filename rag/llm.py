@@ -2,7 +2,6 @@
 LLM wrappers for Groq and Ollama
 """
 import requests
-import json
 from typing import Optional, Dict, Any
 import time
 
@@ -10,8 +9,8 @@ from .config import Config
 
 
 class GroqLLM:
-    """Groq API wrapper for LLM inference"""
-    
+    """Groq API wrapper for LLM inference (OpenAI-compatible chat/completions)"""
+
     def __init__(self, model_name: Optional[str] = None):
         self.model_name = model_name or Config.GROQ_MODEL_NAME
         self.api_url = "https://api.groq.com/openai/v1/chat/completions"
@@ -24,9 +23,14 @@ class GroqLLM:
 
     def is_configured(self) -> bool:
         return bool(Config.GROQ_API_KEY and self.model_name)
-    
-    def _make_request(self, messages: list, temperature: float = 0.7, max_tokens: int = 1024) -> Optional[str]:
-        """Make API request with retry logic"""
+
+    def _make_request(
+        self,
+        messages: list,
+        temperature: float = 0.7,
+        max_tokens: int = 512,
+    ) -> Optional[str]:
+        """Make Groq request with retry logic (NO 'options' field here)."""
         if not self.is_configured():
             if not self._warned_unavailable:
                 print("[Groq] GROQ_API_KEY or GROQ_MODEL_NAME not set. Skipping Groq.")
@@ -34,87 +38,91 @@ class GroqLLM:
             self.disabled_reason = "missing_config"
             return None
 
+        # ✅ Groq OpenAI-compatible payload. DO NOT send "options".
         payload = {
             "model": self.model_name,
             "messages": messages,
             "temperature": temperature,
-            "max_tokens": max_tokens
+            "max_tokens": max_tokens,
         }
-        
+
         for attempt in range(self.max_retries):
             try:
                 response = requests.post(
                     self.api_url,
                     headers=self.headers,
                     json=payload,
-                    timeout=30
+                    timeout=30,
                 )
-                
+
                 if response.status_code == 200:
                     result = response.json()
-                    if 'choices' in result and len(result['choices']) > 0:
-                        return result['choices'][0]['message']['content']
-                    else:
-                        print(f"Unexpected Groq response format: {result}")
-                        return None
-                
+                    choices = result.get("choices", [])
+                    if choices:
+                        return choices[0]["message"]["content"]
+                    print(f"[Groq] Unexpected response format: {result}")
+                    return None
+
                 elif response.status_code == 429:
-                    print(f"Groq rate limited, retrying in {self.retry_delay} seconds...")
+                    print(f"[Groq] Rate limited, retrying in {self.retry_delay}s...")
                     time.sleep(self.retry_delay)
                     continue
-                
-                elif response.status_code == 502 or response.status_code == 503:
-                    print(f"Groq server error, retrying in {self.retry_delay} seconds...")
+
+                elif response.status_code in (502, 503):
+                    print(f"[Groq] Server error, retrying in {self.retry_delay}s...")
                     time.sleep(self.retry_delay)
                     continue
-                
+
                 elif response.status_code == 400:
-                    # Handle model deprecation or invalid model errors
+                    # Model not found/deprecated OR bad payload
                     try:
                         error_data = response.json()
-                        if 'model_decommissioned' in str(error_data).lower() or 'model_not_found' in str(error_data).lower():
+                        msg = str(error_data).lower()
+                        if "model" in msg and ("not found" in msg or "decommissioned" in msg):
                             if not self._warned_deprecated:
-                                print(f"[Groq] Model '{self.model_name}' is deprecated or not found. Update GROQ_MODEL_NAME in .env")
+                                print(
+                                    f"[Groq] Model '{self.model_name}' not found/deprecated. "
+                                    f"Update GROQ_MODEL_NAME in .env"
+                                )
                                 self._warned_deprecated = True
                             self.disabled_reason = "model_not_found"
                             return None
-                    except:
+                    except Exception:
                         pass
-                    print(f"Groq API request failed with status {response.status_code}: {response.text}")
+
+                    print(f"[Groq] API request failed with status 400: {response.text}")
                     return None
-                    
+
+                else:
+                    print(f"[Groq] API request failed ({response.status_code}): {response.text}")
+                    return None
+
             except requests.exceptions.RequestException as e:
-                print(f"Groq request error: {e}")
+                print(f"[Groq] Request error: {e}")
                 if attempt < self.max_retries - 1:
                     time.sleep(self.retry_delay)
                 else:
                     return None
-        
+
         return None
-    
+
     def generate_response(self, system_prompt: str, user_prompt: str, temperature: float = 0.7) -> Optional[str]:
-        """Generate a response from the LLM"""
         messages = [
             {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt}
+            {"role": "user", "content": user_prompt},
         ]
-        
-        return self._make_request(messages, temperature)
-    
+        return self._make_request(messages, temperature=temperature, max_tokens=512)
+
     def test_connection(self) -> bool:
-        """Test if the Groq API is working"""
         if not self.is_configured() or self.disabled_reason:
             return False
-        test_response = self.generate_response(
-            "You are a helpful assistant.",
-            "Say 'Hello' in one word."
-        )
-        return test_response is not None and len(test_response) > 0
+        test = self.generate_response("You are a helpful assistant.", "Say 'Hello' in one word.", temperature=0.0)
+        return bool(test and test.strip())
 
 
 class OllamaLLM:
     """Ollama API wrapper for local LLM inference"""
-    
+
     def __init__(self, model_name: Optional[str] = None, base_url: Optional[str] = None):
         self.model_name = model_name or Config.OLLAMA_MODEL_NAME
         print(f"Ollama model being used: {self.model_name}")
@@ -122,163 +130,169 @@ class OllamaLLM:
         self.api_url = f"{self.base_url}/api/generate"
         self.max_retries = 2
         self.retry_delay = 2
-    
+
     def _make_request(self, prompt: str, system_prompt: str = "", temperature: float = 0.7) -> Optional[str]:
-        """Make API request with retry logic"""
+        # ✅ Ollama supports "options"
         payload = {
             "model": self.model_name,
             "prompt": prompt,
             "system": system_prompt,
             "stream": False,
             "options": {
-                "temperature": temperature
-            }
+                "temperature": temperature,
+                "num_predict": 180,  # ✅ output cap for speed
+            },
         }
-        
+
         for attempt in range(self.max_retries):
             try:
-                response = requests.post(
-                    self.api_url,
-                    json=payload,
-                    timeout=60
-                )
-                
+                response = requests.post(self.api_url, json=payload, timeout=120)
+
                 if response.status_code == 200:
                     result = response.json()
-                    if 'response' in result:
-                        return result['response']
-                    else:
-                        print(f"Unexpected Ollama response format: {result}")
-                        return None
-                
-                elif response.status_code == 404:
-                    # Get available models for helpful error message
-                    try:
-                        models_response = requests.get(f"{self.base_url}/api/tags", timeout=5)
-                        if models_response.status_code == 200:
-                            models = models_response.json().get('models', [])
-                            available_models = [model['name'].split(':')[0] for model in models]
-                            print(f"Ollama model '{self.model_name}' not found. Available models: {available_models}")
-                        else:
-                            print(f"Ollama model '{self.model_name}' not found. Could not retrieve available models.")
-                    except:
-                        print(f"Ollama model '{self.model_name}' not found. Please check if Ollama is running.")
-                    
-                    print(f"Tip:")
-                    print(f"  • Run `ollama list` to see available models.")
-                    print(f"  • Either pull the model with:")
-                    print(f"      ollama pull {self.model_name}")
-                    print(f"  • Or change OLLAMA_MODEL_NAME in your .env to one of the installed models.")
+                    if "response" in result:
+                        return result["response"]
+                    print(f"[Ollama] Unexpected response format: {result}")
                     return None
-                
+
+                elif response.status_code == 404:
+                    print(f"[Ollama] Model '{self.model_name}' not found.")
+                    print("Tip: run `ollama list` and `ollama pull <model>` if needed.")
+                    return None
+
                 else:
-                    print(f"Ollama API request failed with status {response.status_code}: {response.text}")
+                    print(f"[Ollama] API request failed ({response.status_code}): {response.text}")
                     if attempt < self.max_retries - 1:
                         time.sleep(self.retry_delay)
                     else:
                         return None
-                    
+
             except requests.exceptions.ConnectionError:
-                print(f"Cannot connect to Ollama at {self.base_url}. Make sure Ollama is running.")
+                print(f"[Ollama] Cannot connect to {self.base_url}. Make sure Ollama is running.")
                 return None
             except requests.exceptions.RequestException as e:
-                print(f"Ollama request error: {e}")
+                print(f"[Ollama] Request error: {e}")
                 if attempt < self.max_retries - 1:
                     time.sleep(self.retry_delay)
                 else:
                     return None
-        
+
         return None
-    
+
     def generate_response(self, system_prompt: str, user_prompt: str, temperature: float = 0.7) -> Optional[str]:
-        """Generate a response from the LLM"""
         return self._make_request(user_prompt, system_prompt, temperature)
-    
+
     def test_connection(self) -> bool:
-        """Test if Ollama is working and model is available"""
         try:
-            # First check if Ollama is running
-            response = requests.get(f"{self.base_url}/api/tags", timeout=5)
-            if response.status_code != 200:
+            r = requests.get(f"{self.base_url}/api/tags", timeout=5)
+            if r.status_code != 200:
                 return False
-            
-            # Check if the specific model is available
-            models = response.json().get('models', [])
-            model_names = [model['name'].split(':')[0] for model in models]
-            
-            if self.model_name not in model_names:
-                print(f"Ollama model '{self.model_name}' not found. Available models: {model_names}")
+            models = r.json().get("models", [])
+            names = [m["name"].split(":")[0] for m in models]
+            if self.model_name not in names:
+                print(f"[Ollama] Model '{self.model_name}' not installed. Available: {names}")
                 return False
-            
-            # Test generation
-            test_response = self.generate_response(
-                "You are a helpful assistant.",
-                "Say 'Hello' in one word."
-            )
-            return test_response is not None and len(test_response) > 0
-            
+            test = self.generate_response("You are a helpful assistant.", "Say 'Hello' in one word.", temperature=0.0)
+            return bool(test and test.strip())
         except Exception:
             return False
 
 
 class LLMManager:
-    """Manages multiple LLM backends with fallback"""
-    
+    """
+    Manager for Groq + Ollama.
+    - generate_response(): legacy (used in your HyDE)
+    - generate(): router-style (used in your retrieval.py)
+    """
+
     def __init__(self):
         self.groq = GroqLLM()
         self.ollama = OllamaLLM()
         self._logged_groq_disabled = False
-    
-    def generate_response(self, system_prompt: str, user_prompt: str, use_groq: bool = False, temperature: float = 0.7) -> Dict[str, Any]:
-        """Generate response using specified backend strategy"""
-        
+
+    # --- Legacy API (keep for HyDE) ---
+    def generate_response(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        use_groq: bool = False,
+        temperature: float = 0.7,
+    ) -> Dict[str, Any]:
         used_llm = "none"
         answer = None
         groq_attempted = False
-        
+
         if use_groq:
-            # Try Groq first, then fallback to Ollama
             if self.groq.is_configured() and not self.groq.disabled_reason:
-                print("Attempting to generate response with Groq...")
+                print("[LLM] Attempting Groq...")
                 groq_attempted = True
                 answer = self.groq.generate_response(system_prompt, user_prompt, temperature)
             else:
                 if not self._logged_groq_disabled:
-                    print("[Groq] Disabled due to configuration or previous errors. Falling back to Ollama.")
+                    print("[Groq] Disabled/unavailable. Falling back to Ollama.")
                     self._logged_groq_disabled = True
-            
+
             if answer:
-                print("Successfully generated response with Groq")
                 used_llm = "groq"
-            elif groq_attempted:
-                print("Groq failed, falling back to Ollama...")
-        
-        # Use Ollama (either as fallback or primary choice)
-        if not answer:
-            print("Generating response with Ollama...")
-            answer = self.ollama.generate_response(system_prompt, user_prompt, temperature)
-            
-            if answer:
-                print("Successfully generated response with Ollama")
-                used_llm = "ollama"
-        
-        if not answer:
-            print("Both LLM backends failed")
-            used_llm = "none"
-            answer = None
-        
-        return {
-            "answer": answer,
-            "used_llm": used_llm
-        }
-    
+                return {"answer": answer, "used_llm": used_llm}
+
+            if groq_attempted:
+                print("[LLM] Groq failed, falling back to Ollama...")
+
+        print("[LLM] Using Ollama...")
+        answer = self.ollama.generate_response(system_prompt, user_prompt, temperature)
+        used_llm = "ollama" if answer else "none"
+        return {"answer": answer, "used_llm": used_llm}
+
+    # --- Router API (used in retrieval.py) ---
+    def generate(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        prefer: str = "auto",
+        confidence: Optional[Dict[str, Any]] = None,
+        temperature: float = 0.2,
+    ) -> Dict[str, Any]:
+        """
+        prefer="auto": Ollama default, Groq assist only when low confidence or Ollama fails
+        """
+        confidence = confidence or {}
+        top_sim = float(confidence.get("top_sim", 0.0))
+        n_docs = int(confidence.get("n_docs", 0))
+
+        use_groq = False
+        reason = "auto:confident_default_ollama"
+
+        # If retrieval weak, allow Groq assist
+        if prefer == "auto":
+            if n_docs == 0 or top_sim < 0.25:
+                use_groq = True
+                reason = "auto:low_retrieval_try_groq"
+        elif prefer == "groq":
+            use_groq = True
+            reason = "forced_groq"
+        else:
+            use_groq = False
+            reason = "forced_ollama"
+
+        # Try Groq if chosen
+        if use_groq and self.groq.is_configured() and not self.groq.disabled_reason:
+            ans = self.groq.generate_response(system_prompt, user_prompt, temperature=temperature)
+            if ans:
+                return {"answer": ans, "used_llm": "groq", "router_reason": reason}
+
+            # fallback
+            reason = reason + " -> groq_failed_fallback_ollama"
+
+        # Default Ollama
+        ans = self.ollama.generate_response(system_prompt, user_prompt, temperature=temperature)
+        if ans:
+            return {"answer": ans, "used_llm": "ollama", "router_reason": reason}
+
+        return {"answer": None, "used_llm": "none", "router_reason": "both_failed"}
+
     def test_connections(self) -> Dict[str, bool]:
-        """Test connections to all LLM backends"""
-        return {
-            'groq': self.groq.test_connection(),
-            'ollama': self.ollama.test_connection()
-        }
-    
+        return {"groq": self.groq.test_connection(), "ollama": self.ollama.test_connection()}
+
     def get_available_backends(self) -> Dict[str, bool]:
-        """Get status of all backends"""
         return self.test_connections()

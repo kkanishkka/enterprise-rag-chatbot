@@ -107,6 +107,8 @@ def ask_ollama_with_context(question: str, context: str) -> str:
         "You are an enterprise knowledge assistant for internal company policies, "
         "security, legal, HR, IT, and responsible AI. "
         "Answer ONLY using the provided context. "
+        "Do not combine unrelated policies."
+        "Do not infer beyond the retrieved text."
         "If the answer is not clearly in the context, say you don't know. "
         "Always mention which sources you used like [source.pdf, page X]."
     )
